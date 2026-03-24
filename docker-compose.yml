@@ -1,0 +1,74 @@
+services:
+  openclaw-gateway:
+    # image: ghcr.io/openclaw/openclaw:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: openclaw-gateway
+    #restart: unless-stopped
+    restart: always
+    user: "1000:1001"
+    group_add:
+      - 141  # GID do grupo docker do host
+    volumes:
+      - /home/marcelo:/home/marcelo
+      #- openclaw-data:/home/node/.openclaw
+      #- ./openclaw.json:/home/node/.openclaw/openclaw.json:ro
+      - ./config:/home/node/.openclaw/
+      - /var/lib/docker/volumes:/var/lib/docker/volumes
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./etc/sudoers.d:/etc/sudoers.d
+    env_file: .env
+    environment:
+      - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+      # Opcional: chaves de API dos provedores de LLM
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      # - OPENAI_API_KEY=${OPENAI_API_KEY}
+      # - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+    networks:
+      - default
+      - web
+    command:
+      - "node"
+      - "dist/index.js"
+      - "gateway"
+      - "--port"
+      - "18789"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.openclaw.rule=Host(`gateway.openclaw.mbm`)"
+      - "traefik.http.routers.openclaw.entrypoints=web,websecure"
+      - "traefik.http.services.openclaw.loadbalancer.server.port=18789"
+    healthcheck:
+      disable: true
+    #   test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18789/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    #   interval: 30s
+    #   timeout: 10s
+    #   retries: 3
+
+  openclaw-cli:
+    image: ghcr.io/openclaw/openclaw:latest
+    container_name: openclaw-cli
+    network_mode: "service:openclaw-gateway"
+    volumes:
+      - openclaw-data:/home/node/.openclaw
+        #- ./openclaw.json:/home/node/.openclaw/openclaw.json:ro
+      - ./config:/home/node/.openclaw/
+    env_file: .env
+    environment:
+      - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+    profiles:
+      - cli
+    entrypoint: ["node", "dist/index.js"]
+    command: ["--help"]
+
+volumes:
+  openclaw-data:
+    driver: local
+
+networks:
+  web:
+    external: true
+    name: web
